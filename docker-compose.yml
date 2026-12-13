@@ -50,7 +50,7 @@ services:
     networks:
       - daming-health-master-network
   pg-backup:
-    image: prodrigestivill/postgres-backup-local:18
+    image: prodrigestivill/postgres-backup-local:19
     container_name: pg-backup
     environment:
       - POSTGRES_HOST=postgres
