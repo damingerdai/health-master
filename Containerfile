@@ -1,4 +1,4 @@
-FROM golang:1.27.5-alpine3.25 AS build
+FROM docker.io/library/golang:1.27.5-alpine3.25 AS build
 
 RUN apk update && \
     apk upgrade && \
@@ -17,7 +17,7 @@ RUN go mod download
 COPY . .
 RUN go build -o server main.go
 
-FROM alpine:3.25
+FROM docker.io/library/alpine:3.25
 
 RUN  apk update && \
     apk upgrade && \
