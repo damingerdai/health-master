@@ -1,0 +1,53 @@
+name: Sync from GitHub
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Clone public GitHub repository over HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sync_dir=$(mktemp -d)
+          echo "SYNC_DIR=$sync_dir" >> "$GITHUB_ENV"
+          GIT_TERMINAL_PROMPT=0 git clone --bare \
+            https://github.com/damingerdai/health-master.git "$sync_dir/repository.git"
+
+      - name: Push branches and tags to Gitea
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GITEA_SERVER_URL: ${{ gitea.server_url }}
+          GITEA_REPOSITORY: ${{ gitea.repository }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          if [[ -z "$GITEA_TOKEN" ]]; then
+            echo 'The built-in GITEA_TOKEN is unavailable. Check the Gitea Actions configuration.' >&2
+            exit 1
+          fi
+
+          cd "$SYNC_DIR/repository.git"
+          git remote add gitea "${GITEA_SERVER_URL%/}/${GITEA_REPOSITORY}.git"
+          # Pass credentials only to the Gitea push, without storing them in the remote URL.
+          # Atomic, non-forced updates preserve Gitea-only commits, branches and tags.
+          git -c credential.helper= \
+            -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "%s\n" "username=sync" "password=$GITEA_TOKEN"; fi; }; f' \
+            push --atomic gitea 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+
+      - name: Clean up temporary clone
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${SYNC_DIR:-}" ]]; then
+            rm -rf -- "$SYNC_DIR"
+          fi
